@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:WindowsGSM"
         xmlns:mah="http://metro.mahapps.com/winfx/xaml/controls"          
-        xmlns:lvc="clr-namespace:LiveCharts.Wpf;assembly=LiveCharts.Wpf"
+        xmlns:lvc="clr-namespace:LiveChartsCore.SkiaSharpView.WPF;assembly=LiveChartsCore.SkiaSharpView.WPF"
         mc:Ignorable="d"
         Title="WindowsGSM" 
         Height="650" 
@@ -104,12 +104,43 @@
             </mah:Flyout>
             <mah:Flyout x:Name="MahAppFlyout_DiscordAlert" Header="Discord Alert Settings" Position="Bottom" Theme="Dark">
                 <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-                    <StackPanel Orientation="Horizontal">
-                        <mah:ToggleSwitch x:Name="MahAppSwitch_AutoStartAlert" Header="Auto Start Alert" Margin="20,20,0,20" Toggled="Switch_AutoStartAlert_Click"/>
-                        <mah:ToggleSwitch x:Name="MahAppSwitch_AutoRestartAlert" Header="Auto Restart Alert" Margin="0,20,0,20" Toggled="Switch_AutoRestartAlert_Click"/>
-                        <mah:ToggleSwitch x:Name="MahAppSwitch_AutoUpdateAlert" Header="Auto Update Alert" Margin="0,20,0,20" Toggled="Switch_AutoUpdateAlert_Click"/>
-                        <mah:ToggleSwitch x:Name="MahAppSwitch_RestartCrontabAlert" Header="Restart Crontab Alert" Margin="0,20,0,20" Toggled="Switch_RestartCrontabAlert_Click"/>
-                        <mah:ToggleSwitch x:Name="MahAppSwitch_CrashAlert" Header="Crash Alert" Margin="20,20,0,20" Toggled="Switch_CrashAlert_Click"/>
+                    <StackPanel Orientation="Vertical">
+                        <StackPanel Orientation="Horizontal">
+                            <mah:ToggleSwitch x:Name="MahAppSwitch_AutoStartAlert" Header="Auto Start Alert" Margin="20,20,0,20" Toggled="Switch_AutoStartAlert_Click"/>
+                            <mah:ToggleSwitch x:Name="MahAppSwitch_AutoRestartAlert" Header="Auto Restart Alert" Margin="0,20,0,20" Toggled="Switch_AutoRestartAlert_Click"/>
+                            <mah:ToggleSwitch x:Name="MahAppSwitch_AutoUpdateAlert" Header="Auto Update Alert" Margin="0,20,0,20" Toggled="Switch_AutoUpdateAlert_Click"/>
+                            <mah:ToggleSwitch x:Name="MahAppSwitch_RestartCrontabAlert" Header="Restart Crontab Alert" Margin="0,20,0,20" Toggled="Switch_RestartCrontabAlert_Click"/>
+                            <mah:ToggleSwitch x:Name="MahAppSwitch_CrashAlert" Header="Crash Alert" Margin="20,20,0,20" Toggled="Switch_CrashAlert_Click"/>
+                        </StackPanel>
+                        <Separator Margin="20,0,20,10"/>
+                        <TextBlock Text="Panels Discord (par salon)" Margin="20,0,0,10" FontWeight="Bold"/>
+                        <StackPanel Orientation="Horizontal" Margin="20,0,20,20">
+                            <StackPanel Margin="0,0,10,0">
+                                <Label Content="Salon Panel"/>
+                                <TextBox x:Name="textBox_DiscordPanelChannel" Width="150" IsReadOnly="True"/>
+                                <Button Content="Modifier" Width="150" Margin="0,5,0,0" Click="Button_DiscordPanelChannel_Click"/>
+                            </StackPanel>
+                            <StackPanel Margin="0,0,10,0">
+                                <Label Content="Salon Backups"/>
+                                <TextBox x:Name="textBox_DiscordBackupsChannel" Width="150" IsReadOnly="True"/>
+                                <Button Content="Modifier" Width="150" Margin="0,5,0,0" Click="Button_DiscordBackupsChannel_Click"/>
+                            </StackPanel>
+                            <StackPanel Margin="0,0,10,0">
+                                <Label Content="Salon Settings"/>
+                                <TextBox x:Name="textBox_DiscordSettingsChannel" Width="150" IsReadOnly="True"/>
+                                <Button Content="Modifier" Width="150" Margin="0,5,0,0" Click="Button_DiscordSettingsChannel_Click"/>
+                            </StackPanel>
+                            <StackPanel Margin="0,0,10,0">
+                                <Label Content="Salon Logs"/>
+                                <TextBox x:Name="textBox_DiscordLogsChannel" Width="150" IsReadOnly="True"/>
+                                <Button Content="Modifier" Width="150" Margin="0,5,0,0" Click="Button_DiscordLogsChannel_Click"/>
+                            </StackPanel>
+                            <StackPanel>
+                                <Label Content="Dossier des sauvegardes (Icarus)"/>
+                                <TextBox x:Name="textBox_DiscordSavesDirectory" Width="260" IsReadOnly="True"/>
+                                <Button Content="Parcourir" Width="260" Margin="0,5,0,0" Click="Button_DiscordSavesDirectory_Click"/>
+                            </StackPanel>
+                        </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
             </mah:Flyout>
@@ -502,14 +533,7 @@
                     </DockPanel>
 
                     <DockPanel DockPanel.Dock="Top">
-                        <lvc:CartesianChart x:Name="livechart_players" LegendLocation="Right" Margin="0,10,0,0">
-                            <lvc:CartesianChart.AxisX>
-                                <lvc:Axis x:Name="livechart_players_axisX" Title="" Labels=""></lvc:Axis>
-                            </lvc:CartesianChart.AxisX>
-                            <lvc:CartesianChart.AxisY>
-                                <lvc:Axis x:Name="livechart_players_axisY" Title="Players" MinValue="0" MaxValue="10"/>
-                            </lvc:CartesianChart.AxisY>
-                        </lvc:CartesianChart>
+                        <lvc:CartesianChart x:Name="livechart_players" LegendPosition="Right" Margin="0,10,0,0"/>
                     </DockPanel>
                 </DockPanel>
             </Grid>

@@ -18,8 +18,9 @@ using Newtonsoft.Json.Linq;
 using NCrontab;
 using System.Collections.Generic;
 using System.Collections;
-using LiveCharts;
-using LiveCharts.Wpf;
+using LiveChartsCore;
+using LiveChartsCore.SkiaSharpView;
+using System.Collections.ObjectModel;
 using System.Management;
 using System.Windows.Media.Imaging;
 using ControlzEx.Theming;
@@ -92,6 +93,13 @@ namespace WindowsGSM
 
             public bool EmbedConsole;
             public bool AutoScroll;
+
+            // Panels Discord persistants (Phase 4 suite)
+            public string DiscordPanelChannel;
+            public string DiscordBackupsChannel;
+            public string DiscordSettingsChannel;
+            public string DiscordLogsChannel;
+            public string DiscordSavesDirectory;
         }
 
         private enum WindowShowStyle : uint
@@ -139,6 +147,10 @@ namespace WindowsGSM
 
         private readonly DiscordBot.Bot g_DiscordBot = new DiscordBot.Bot();
 
+        private readonly Axis _livechartPlayersAxisX = new Axis { Labels = Array.Empty<string>() };
+        private readonly Axis _livechartPlayersAxisY = new Axis { Name = "Players", MinLimit = 0, MaxLimit = 10 };
+        private readonly ObservableCollection<ISeries> _livechartPlayersSeries = new ObservableCollection<ISeries>();
+
         public MainWindow(bool showCrashHint)
         {
             //Add SplashScreen
@@ -148,6 +160,10 @@ namespace WindowsGSM
 
             InitializeComponent();
             Title = $"WindowsGSM {WGSM_VERSION}";
+
+            livechart_players.XAxes = new[] { _livechartPlayersAxisX };
+            livechart_players.YAxes = new[] { _livechartPlayersAxisY };
+            livechart_players.Series = _livechartPlayersSeries;
 
             //Close SplashScreen
             splashScreen.Close(new TimeSpan(0, 0, 1));
@@ -790,6 +806,12 @@ namespace WindowsGSM
 
             _serverMetadata[i].EmbedConsole = serverConfig.EmbedConsole;
             _serverMetadata[i].AutoScroll = serverConfig.AutoScroll;
+
+            _serverMetadata[i].DiscordPanelChannel = serverConfig.DiscordPanelChannel;
+            _serverMetadata[i].DiscordBackupsChannel = serverConfig.DiscordBackupsChannel;
+            _serverMetadata[i].DiscordSettingsChannel = serverConfig.DiscordSettingsChannel;
+            _serverMetadata[i].DiscordLogsChannel = serverConfig.DiscordLogsChannel;
+            _serverMetadata[i].DiscordSavesDirectory = serverConfig.DiscordSavesDirectory;
         }
 
         private async void AutoStartServer()
@@ -921,35 +943,37 @@ namespace WindowsGSM
             if (typePlayers.Count > 0)
             {
                 int maxValue = typePlayers.Select(s => s.Item2).Max() + 5;
-                livechart_players_axisY.MaxValue = (maxValue > 10) ? maxValue : 10;
+                _livechartPlayersAxisY.MaxLimit = (maxValue > 10) ? maxValue : 10;
             }
 
             // Update the column data if updated, if ServerType doesn't exist remove
-            for (int i = 0; i < livechart_players.Series.Count; i++)
+            for (int i = 0; i < _livechartPlayersSeries.Count; i++)
             {
-                if (typePlayers.Select(t => t.Item1).Contains(livechart_players.Series[i].Title))
+                var columnSeries = (ColumnSeries<int>)_livechartPlayersSeries[i];
+                if (typePlayers.Select(t => t.Item1).Contains(columnSeries.Name))
                 {
-                    int currentPlayers = typePlayers.Where(t => t.Item1 == livechart_players.Series[i].Title).Select(t => t.Item2).FirstOrDefault();
-                    if (((ChartValues<int>)livechart_players.Series[i].Values)[0] != currentPlayers)
+                    int currentPlayers = typePlayers.Where(t => t.Item1 == columnSeries.Name).Select(t => t.Item2).FirstOrDefault();
+                    var values = (ObservableCollection<int>)columnSeries.Values;
+                    if (values[0] != currentPlayers)
                     {
-                        livechart_players.Series[i].Values[0] = currentPlayers;
+                        values[0] = currentPlayers;
                     }
 
-                    typePlayers.Remove((livechart_players.Series[i].Title, currentPlayers));
+                    typePlayers.Remove((columnSeries.Name, currentPlayers));
                 }
                 else
                 {
-                    livechart_players.Series.RemoveAt(i--);
+                    _livechartPlayersSeries.RemoveAt(i--);
                 }
             }
 
             // Add ServerType Series if not exist
             foreach (var item in typePlayers)
             {
-                livechart_players.Series.Add(new ColumnSeries
+                _livechartPlayersSeries.Add(new ColumnSeries<int>
                 {
-                    Title = item.Item1,
-                    Values = new ChartValues<int> { item.Item2 }
+                    Name = item.Item1,
+                    Values = new ObservableCollection<int> { item.Item2 }
                 });
             }
         }
@@ -1088,6 +1112,12 @@ namespace WindowsGSM
                 MahAppSwitch_AutoUpdateAlert.IsOn = GetServerMetadata(row.ID).AutoUpdateAlert;
                 MahAppSwitch_RestartCrontabAlert.IsOn = GetServerMetadata(row.ID).RestartCrontabAlert;
                 MahAppSwitch_CrashAlert.IsOn = GetServerMetadata(row.ID).CrashAlert;
+
+                textBox_DiscordPanelChannel.Text = GetServerMetadata(row.ID).DiscordPanelChannel;
+                textBox_DiscordBackupsChannel.Text = GetServerMetadata(row.ID).DiscordBackupsChannel;
+                textBox_DiscordSettingsChannel.Text = GetServerMetadata(row.ID).DiscordSettingsChannel;
+                textBox_DiscordLogsChannel.Text = GetServerMetadata(row.ID).DiscordLogsChannel;
+                textBox_DiscordSavesDirectory.Text = GetServerMetadata(row.ID).DiscordSavesDirectory;
             }
         }
 
@@ -2383,6 +2413,7 @@ namespace WindowsGSM
                     {
                         var webhook = new DiscordWebhook(GetServerMetadata(serverId).DiscordWebhook, GetServerMetadata(serverId).DiscordMessage, g_DonorType);
                         await webhook.Send(server.ID, server.Game, "Crashed", server.Name, server.IP, server.Port);
+                        await g_DiscordBot.NotifyAdmins(server.ID, server.Name, "Crashed", Discord.Color.Red);
                     }
 
                     _serverMetadata[int.Parse(server.ID)].Process = null;
@@ -2420,6 +2451,7 @@ namespace WindowsGSM
                         {
                             var webhook = new DiscordWebhook(GetServerMetadata(serverId).DiscordWebhook, GetServerMetadata(serverId).DiscordMessage, g_DonorType);
                             await webhook.Send(server.ID, server.Game, "Restarted | Auto Restart", server.Name, server.IP, server.Port);
+                            await g_DiscordBot.NotifyAdmins(server.ID, server.Name, "Restarted | Auto Restart", Discord.Color.Blue);
                         }
                     }
                 }
@@ -2498,6 +2530,7 @@ namespace WindowsGSM
                             {
                                 var webhook = new DiscordWebhook(GetServerMetadata(serverId).DiscordWebhook, GetServerMetadata(serverId).DiscordMessage, g_DonorType);
                                 await webhook.Send(server.ID, server.Game, "Updated | Auto Update", server.Name, server.IP, server.Port);
+                                await g_DiscordBot.NotifyAdmins(server.ID, server.Name, "Updated | Auto Update", Discord.Color.Gold);
                             }
                         }
                         else
@@ -2597,6 +2630,7 @@ namespace WindowsGSM
                         {
                             var webhook = new DiscordWebhook(GetServerMetadata(serverId).DiscordWebhook, GetServerMetadata(serverId).DiscordMessage, g_DonorType);
                             await webhook.Send(server.ID, server.Game, "Restarted | Restart Crontab", server.Name, server.IP, server.Port);
+                            await g_DiscordBot.NotifyAdmins(server.ID, server.Name, "Restarted | Restart Crontab", Discord.Color.Blue);
                         }
 
                         break;
@@ -3544,6 +3578,86 @@ namespace WindowsGSM
             ToggleMahappFlyout(MahAppFlyout_DiscordAlert);
         }
 
+        private async Task<string> PromptDiscordChannelId(string title, string currentValue)
+        {
+            var settings = new MetroDialogSettings
+            {
+                AffirmativeButtonText = "Save",
+                DefaultText = currentValue
+            };
+
+            return await this.ShowInputAsync(title, "Colle l'ID du salon Discord (clic droit sur le salon > Copier l'ID, mode développeur requis).", settings);
+        }
+
+        private async void Button_DiscordPanelChannel_Click(object sender, RoutedEventArgs e)
+        {
+            var server = (ServerTable)ServerGrid.SelectedItem;
+            if (server == null) { return; }
+
+            string channelId = await PromptDiscordChannelId("Salon Panel", textBox_DiscordPanelChannel.Text);
+            if (channelId == null) { return; } //If pressed cancel
+
+            SetServerDiscordChannel(server.ID, "panel", channelId);
+            textBox_DiscordPanelChannel.Text = channelId.Trim();
+            g_DiscordBot.RefreshPanelsForServer(server.ID);
+        }
+
+        private async void Button_DiscordBackupsChannel_Click(object sender, RoutedEventArgs e)
+        {
+            var server = (ServerTable)ServerGrid.SelectedItem;
+            if (server == null) { return; }
+
+            string channelId = await PromptDiscordChannelId("Salon Backups", textBox_DiscordBackupsChannel.Text);
+            if (channelId == null) { return; } //If pressed cancel
+
+            SetServerDiscordChannel(server.ID, "backups", channelId);
+            textBox_DiscordBackupsChannel.Text = channelId.Trim();
+            g_DiscordBot.RefreshPanelsForServer(server.ID);
+        }
+
+        private async void Button_DiscordSettingsChannel_Click(object sender, RoutedEventArgs e)
+        {
+            var server = (ServerTable)ServerGrid.SelectedItem;
+            if (server == null) { return; }
+
+            string channelId = await PromptDiscordChannelId("Salon Settings", textBox_DiscordSettingsChannel.Text);
+            if (channelId == null) { return; } //If pressed cancel
+
+            SetServerDiscordChannel(server.ID, "settings", channelId);
+            textBox_DiscordSettingsChannel.Text = channelId.Trim();
+            g_DiscordBot.RefreshPanelsForServer(server.ID);
+        }
+
+        private async void Button_DiscordLogsChannel_Click(object sender, RoutedEventArgs e)
+        {
+            var server = (ServerTable)ServerGrid.SelectedItem;
+            if (server == null) { return; }
+
+            string channelId = await PromptDiscordChannelId("Salon Logs", textBox_DiscordLogsChannel.Text);
+            if (channelId == null) { return; } //If pressed cancel
+
+            SetServerDiscordChannel(server.ID, "logs", channelId);
+            textBox_DiscordLogsChannel.Text = channelId.Trim();
+        }
+
+        private void Button_DiscordSavesDirectory_Click(object sender, RoutedEventArgs e)
+        {
+            var server = (ServerTable)ServerGrid.SelectedItem;
+            if (server == null) { return; }
+
+            var folderBrowserDialog = new FolderBrowserDialog();
+            if (!string.IsNullOrWhiteSpace(textBox_DiscordSavesDirectory.Text) && Directory.Exists(textBox_DiscordSavesDirectory.Text))
+            {
+                folderBrowserDialog.SelectedPath = textBox_DiscordSavesDirectory.Text;
+            }
+
+            folderBrowserDialog.ShowDialog();
+            if (string.IsNullOrWhiteSpace(folderBrowserDialog.SelectedPath)) { return; }
+
+            SetServerSavesDirectory(server.ID, folderBrowserDialog.SelectedPath);
+            textBox_DiscordSavesDirectory.Text = folderBrowserDialog.SelectedPath;
+        }
+
         private void Button_UpdateOnStart_Click(object sender, RoutedEventArgs e)
         {
             var server = (ServerTable)ServerGrid.SelectedItem;
@@ -3847,6 +3961,114 @@ namespace WindowsGSM
         {
             var server = GetServerTableById(serverId);
             return server?.Name ?? string.Empty;
+        }
+
+        public (string Game, string IP, string Port, string Maxplayers, string Uptime) GetServerInfo(string serverId)
+        {
+            var server = GetServerTableById(serverId);
+            return server == null
+                ? (string.Empty, string.Empty, string.Empty, string.Empty, string.Empty)
+                : (server.Game, server.IP, server.Port, server.Maxplayers, server.Uptime);
+        }
+
+        public (bool DiscordAlert, bool CrashAlert, bool AutoRestartAlert, bool AutoUpdateAlert, bool RestartCrontabAlert) GetServerAlertSettings(string serverId)
+        {
+            var meta = GetServerMetadata(serverId);
+            return meta == null
+                ? (false, false, false, false, false)
+                : (meta.DiscordAlert, meta.CrashAlert, meta.AutoRestartAlert, meta.AutoUpdateAlert, meta.RestartCrontabAlert);
+        }
+
+        public void SetServerAlertSetting(string serverId, string alertType, bool value)
+        {
+            var meta = GetServerMetadata(serverId);
+            if (meta == null) { return; }
+
+            switch (alertType)
+            {
+                case "discord":
+                    meta.DiscordAlert = value;
+                    ServerConfig.SetSetting(serverId, ServerConfig.SettingName.DiscordAlert, value ? "1" : "0");
+                    break;
+                case "crash":
+                    meta.CrashAlert = value;
+                    ServerConfig.SetSetting(serverId, ServerConfig.SettingName.CrashAlert, value ? "1" : "0");
+                    break;
+                case "autorestart":
+                    meta.AutoRestartAlert = value;
+                    ServerConfig.SetSetting(serverId, ServerConfig.SettingName.AutoRestartAlert, value ? "1" : "0");
+                    break;
+                case "autoupdate":
+                    meta.AutoUpdateAlert = value;
+                    ServerConfig.SetSetting(serverId, ServerConfig.SettingName.AutoUpdateAlert, value ? "1" : "0");
+                    break;
+                case "restartcrontab":
+                    meta.RestartCrontabAlert = value;
+                    ServerConfig.SetSetting(serverId, ServerConfig.SettingName.RestartCrontabAlert, value ? "1" : "0");
+                    break;
+            }
+        }
+
+        public (string PanelChannel, string BackupsChannel, string SettingsChannel, string LogsChannel) GetServerDiscordChannels(string serverId)
+        {
+            var meta = GetServerMetadata(serverId);
+            return meta == null
+                ? (string.Empty, string.Empty, string.Empty, string.Empty)
+                : (meta.DiscordPanelChannel, meta.DiscordBackupsChannel, meta.DiscordSettingsChannel, meta.DiscordLogsChannel);
+        }
+
+        public void SetServerDiscordChannel(string serverId, string channelType, string channelId)
+        {
+            var meta = GetServerMetadata(serverId);
+            if (meta == null) { return; }
+
+            channelId = (channelId ?? string.Empty).Trim();
+
+            switch (channelType)
+            {
+                case "panel":
+                    meta.DiscordPanelChannel = channelId;
+                    ServerConfig.SetSetting(serverId, ServerConfig.SettingName.DiscordPanelChannel, channelId);
+                    break;
+                case "backups":
+                    meta.DiscordBackupsChannel = channelId;
+                    ServerConfig.SetSetting(serverId, ServerConfig.SettingName.DiscordBackupsChannel, channelId);
+                    break;
+                case "settings":
+                    meta.DiscordSettingsChannel = channelId;
+                    ServerConfig.SetSetting(serverId, ServerConfig.SettingName.DiscordSettingsChannel, channelId);
+                    break;
+                case "logs":
+                    meta.DiscordLogsChannel = channelId;
+                    ServerConfig.SetSetting(serverId, ServerConfig.SettingName.DiscordLogsChannel, channelId);
+                    break;
+            }
+        }
+
+        public string GetServerSavesDirectory(string serverId)
+        {
+            var meta = GetServerMetadata(serverId);
+            return meta?.DiscordSavesDirectory ?? string.Empty;
+        }
+
+        public void SetServerSavesDirectory(string serverId, string path)
+        {
+            var meta = GetServerMetadata(serverId);
+            if (meta == null) { return; }
+
+            path = (path ?? string.Empty).Trim();
+            meta.DiscordSavesDirectory = path;
+            ServerConfig.SetSetting(serverId, ServerConfig.SettingName.DiscordSavesDirectory, path);
+        }
+
+        public List<string> GetAllServerIds()
+        {
+            var ids = new List<string>();
+            for (int i = 0; i < ServerGrid.Items.Count; i++)
+            {
+                ids.Add(((ServerTable)ServerGrid.Items[i]).ID);
+            }
+            return ids;
         }
 
         private ServerTable GetServerTableById(string serverId)

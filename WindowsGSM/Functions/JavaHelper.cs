@@ -49,6 +49,7 @@ namespace WindowsGSM.Functions
                     await webClient.DownloadFileTaskAsync(JreDownloadLink, jrePath);
                     string installPath = Functions.ServerPath.GetServersServerFiles(serverID);
                     ProcessStartInfo psi = new ProcessStartInfo(jrePath);
+                    psi.UseShellExecute = true;
                     psi.WorkingDirectory = installPath;
                     psi.Arguments = $"INSTALL_SILENT=Enable INSTALLDIR=\"{JreAbsoluteInstallPath}\"";
                     Process p = new Process
