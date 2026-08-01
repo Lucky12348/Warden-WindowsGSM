@@ -54,7 +54,7 @@ Microsoft.CodeAnalysis.CSharp                       4.14.0
 Basic.Reference.Assemblies.Net80                    1.8.10
 ```
 
-**Diff pas encore commit** — tout ce qui précède est dans le working tree de `migrate/net8`, pas encore de commit git dessus. À faire au prochain point de passage.
+Commit : `37403d5` sur `migrate/net8` ("Migrate WindowsGSM to .NET 8 (net8.0-windows)").
 
 ### ⏳ Phase 3 — Upgrade Discord.Net 2.2.0 → 3.x (pas commencée)
 Bump des packages `Discord.Net.*` vers la dernière 3.x, en gardant `Bot.cs`/`Commands.cs` (ancien bot texte) fonctionnellement inchangés — corriger seulement les renommages d'API mineurs. **Point d'attention majeur** : Discord.Net 3.x exige de déclarer explicitement les `GatewayIntents` (dont `MessageContent`) dans `DiscordSocketConfig`, ce qui n'existait pas en 2.2.0 — sans ça, le bot cessera de recevoir le contenu des messages malgré l'intent déjà activé côté Developer Portal.
