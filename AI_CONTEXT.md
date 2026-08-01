@@ -56,21 +56,40 @@ Basic.Reference.Assemblies.Net80                    1.8.10
 
 Commit : `37403d5` sur `migrate/net8` ("Migrate WindowsGSM to .NET 8 (net8.0-windows)").
 
-### ⏳ Phase 3 — Upgrade Discord.Net 2.2.0 → 3.x (pas commencée)
-Bump des packages `Discord.Net.*` vers la dernière 3.x, en gardant `Bot.cs`/`Commands.cs` (ancien bot texte) fonctionnellement inchangés — corriger seulement les renommages d'API mineurs. **Point d'attention majeur** : Discord.Net 3.x exige de déclarer explicitement les `GatewayIntents` (dont `MessageContent`) dans `DiscordSocketConfig`, ce qui n'existait pas en 2.2.0 — sans ça, le bot cessera de recevoir le contenu des messages malgré l'intent déjà activé côté Developer Portal.
+### ✅ Phase 3 — Upgrade Discord.Net 2.2.0 → 3.x
+**Build validé (vrai MSBuild, 0 erreur) + F5 validé par l'utilisateur** : `!wgsm check` répond correctement. Les autres commandes (`list`/`start`/etc.) n'ont pas encore été testées faute de serveur configuré (0 serveur créé pour l'instant, notamment pas encore de serveur Icarus) — c'est attendu, pas un problème de cette phase.
 
-Vérification : F5, l'ancien bot texte se reconnecte avec le token de test, `!wgsm check`/`list`/`start <id>` fonctionnent comme avant.
+Changements :
+- `WindowsGSM.csproj` : les 5 packages `Discord.Net.*` passés de `2.2.0` à `3.20.1` (dernière stable au moment du check, vérifiée via l'API NuGet — toutes alignées entre elles, chacune avec un `lib/net8.0` officiel).
+- `DiscordBot/Bot.cs` : ajout d'un `DiscordSocketConfig` explicite sur `new DiscordSocketClient(...)` avec `GatewayIntents = Guilds | GuildMessages | DirectMessages | MessageContent` — c'était le point d'attention majeur (voir ancien texte de cette section), Discord.Net 3.x n'assume plus des intents par défaut permissifs comme en 2.2.0. Volontairement pas `GatewayIntents.All` : ça aurait exigé d'activer aussi `GuildMembers`/`GuildPresences` (intents privilégiés) côté Developer Portal, inutiles ici.
+- `DiscordBot/Commands.cs` : **aucun changement nécessaire**, l'API utilisée (`SocketMessage`, `EmbedBuilder`, `Color`, `SendMessageAsync`, etc.) est restée stable entre 2.x et 3.x.
 
-### ⏳ Phase 4 — Nouveau bot slash commands / panel (pas commencée, le vrai objectif)
-Remplacer `Commands.cs` (parsing texte) par `Discord.Net.Interactions` (slash commands + boutons + embeds), branché **directement** sur le code de gestion des serveurs existant (`MainWindow`/`GameServer`), sans relais vers un second bot. Reproduire l'UX du bot Node.js précédent (panels avec boutons start/stop/restart/update/info, backups, watcher d'alertes, réglages par serveur).
+Commit : pas encore committé (à faire).
 
-**Décision confirmée avec l'utilisateur** : garder le système de permission actuel (`DiscordBot/Configs.cs` + `adminIDs.txt` : IDs Discord autorisés + liste de serveurs par admin), PAS de migration vers les permissions natives Discord.
+### ⏳ Phase 4 — Panels Discord persistants (en cours, le vrai objectif)
 
-Sous-étapes suggérées (chacune vérifiable en F5 avant la suivante) :
-1. Ajouter `Discord.Net.Interactions`, brancher `InteractionService` en parallèle du bot texte existant, valider avec une commande `/ping` triviale.
-2. Construire le panel par serveur (embed + boutons Start/Stop/Restart/Update/Info via `ActionRowBuilder`).
-3. Ajouter backups, alertes, réglages, un groupe de commandes à la fois.
-4. Une fois la parité confirmée manuellement, supprimer le parsing texte de `Commands.cs` et le package `Discord.Net.Commands`.
+**Première tentative (abandonnée) : slash commands.** `/ping`, `/panel <id>` (embed + boutons Start/Stop/Restart/Update/Info/Backup), `/alerts <id>` (toggles), `/list`/`/send`/`/stats` — tout construit sur `Discord.Net.Interactions`. Fonctionnel, mais l'utilisateur a recadré : ça s'éloignait du vrai besoin (usage quotidien par des amis non-devs, pas des commandes à la demande avec ID serveur à taper) et le formatage embed classique restait peu soigné.
+
+**Pivot (plan approuvé) : transférer la logique du bot Node.js de référence** `C:\Users\lucky_FAST\Desktop\bot_discord\wgsmd-panel-bot` — panels **persistants** dans des salons dédiés (boutons/menus, pas de slash commands), mise en forme Components V2 (barre de couleur + texte espacé, que Discord.Net 3.20.1 supporte nativement — vérifié en pratique). Plan détaillé : `C:\Users\lucky_FAST\.claude\plans\dazzling-bubbling-octopus.md`.
+
+Décisions actées avec l'utilisateur pour ce pivot :
+- Garder `adminIDs.txt` comme modèle de permission (pas de bascule vers les permissions de salon Discord comme le fait la référence).
+- Backups Discord : répliquer la logique **par carte** du bot de référence (manipulation directe des fichiers de sauvegarde Icarus `.json`/`.json.backup*`), pas le système générique de zip déjà existant dans l'app (`GameServer_Backup`/`GameServer_RestoreBackup`, qui reste utilisé tel quel ailleurs dans l'UI).
+- 4 salons configurables **par serveur** (comme le webhook Discord existant) : Panel, Backups, Settings, Logs — plus un champ "Dossier des sauvegardes" (chemin Icarus).
+- Salon Settings = uniquement les 5 toggles d'alerte (portée volontairement limitée).
+- Pas de i18n (tout en français, un seul déploiement pour des amis francophones).
+- L'ancien bot texte (`!wgsm`, `Commands.cs`, `Discord.Net.Commands`) **pas retiré** pour l'instant — mis en pause tant que les panels ne sont pas validés.
+
+Sous-étapes du pivot (chacune vérifiée en F5 avant la suivante) :
+1. ✅ Retrait des 4 modules slash (`PingModule`/`ServerPanelModule`/`AlertSettingsModule`/`UtilityModule`) et du package `Discord.Net.Interactions`. `Bot.cs` écoute désormais les événements bruts `_client.ButtonExecuted`/`SelectMenuExecuted` (plus besoin de `InteractionService`/enregistrement de commandes — élimine au passage toute la classe de bugs liée à l'enregistrement, ex. le bug de description >100 caractères rencontré puis corrigé pendant la 1ère tentative). `PermissionHelper.cs` déplacé de `DiscordBot/Interactions/` vers `DiscordBot/` (namespace `WindowsGSM.DiscordBot`).
+2. ✅ **Validé en F5** — `MessageStyle.cs` (équivalent C# de `ui.js` du bot de référence : `ContainerBuilder` + `WithTextDisplay`/`WithSeparator`/`WithAccentColor`, `ComponentBuilderV2`, flag `MessageFlags.ComponentsV2`) compile et fonctionne du premier coup contre l'API réelle. Nouveaux réglages par serveur (`ServerConfig.cs` + `MainWindow.ServerMetadata`) : `DiscordPanelChannel`/`DiscordBackupsChannel`/`DiscordSettingsChannel`/`DiscordLogsChannel` (IDs de salon) + `DiscordSavesDirectory` (chemin). UI : le flyout existant `MahAppFlyout_DiscordAlert` (bouton "Settings" à côté de "Discord Alert") a gagné une section "Panels Discord" avec un champ + bouton "Modifier" par salon (pattern `ShowInputAsync` déjà utilisé pour le webhook) et un "Parcourir" pour le dossier (pattern `FolderBrowserDialog`). Accesseurs `MainWindow.GetServerDiscordChannels`/`SetServerDiscordChannel`/`GetServerSavesDirectory`/`SetServerSavesDirectory`/`GetAllServerIds`.
+3. ✅ **Validé en F5** — Panel Serveur : `DiscordBot/PanelManager.cs` (poste/purge les panels par salon, mirroring `clearChannel` de `panels.js`), `DiscordBot/ServerPanelHandler.cs` (Start/Stop/Restart/Info + Update avec la danse automatique arrêt→update→redémarrage si le serveur tournait, `GameServer_Update` refusant sinon silencieusement — reproduit `handleUpdate` de `buttons.js` mais via des appels typés directs, pas de parsing de texte), `DiscordBot/ExecutionLogger.cs` (poste dans le salon Logs à chaque action). Le panel reste un message statique (pas de repost après chaque clic) : seul un retour éphémère informe du résultat, comme dans la référence.
+   - **Retour utilisateur** : voulait un indicateur de chargement visible au clic (pas juste le "..." discret de Discord). Ajouté : chaque clic poste d'abord un message éphémère "⏳ Commande envoyée — ... en cours" (`FollowupAsync`), puis ce **même** message est édité (`ModifyAsync`) avec le résultat final une fois l'action terminée — pas de nouveau message, juste une mise à jour en place.
+   - Confirmé par l'utilisateur : panel affiché automatiquement, boutons fonctionnels, salon Logs alimenté correctement.
+4. ✅ **Validé en F5** — Panel Settings : `DiscordBot/SettingsPanelHandler.cs`, les 5 toggles d'alerte déjà validés lors de la 1ère tentative (`GetServerAlertSettings`/`SetServerAlertSetting`), réutilisés tels quels. Contrairement au panel Serveur, ce panel se met à jour **en place** (`UpdateAsync`, pas éphémère) après chaque clic — l'état vert/gris des boutons doit être visible par tous ceux qui regardent le salon. Confirmé par l'utilisateur : le bouton change de couleur et le réglage est bien répercuté dans l'onglet Settings de l'app.
+5. ✅ **Validé partiellement en F5** — Panel Backups : `DiscordBot/BackupsPanelHandler.cs` + `Functions/IcarusSaveBackups.cs` (port de `backups.js` : liste les cartes/backups par date+taille, restaure en renommant `.json`→`.pre_restore_<horodatage>` puis le backup choisi→`.json`). Flow complet : bouton "Gérer"/"Actualiser" → menu déroulant carte → menu déroulant backup (date+taille) → confirmation → arrêt serveur → restauration fichier → log salon Logs → redémarrage serveur. Détail technique : les boutons confirmer/annuler encodent carte+backup dans le 4e segment du CustomId séparé par `|` (les `:` restent réservés au routage `wgsm:<panel>:<action>:<payload>` dans `Bot.cs`). Confirmé par l'utilisateur : le bouton "Gérer les sauvegardes" répond correctement. **Reste à tester** : le flow complet jusqu'à une vraie restauration — pas possible pour l'instant, le serveur Icarus actuel est un serveur de test sans vrai fichier `.json.backup*` à restaurer.
+
+Fichiers du nouveau système (tous dans `DiscordBot/`, plat, plus de sous-dossier `Interactions/`) : `MessageStyle.cs`, `PermissionHelper.cs`, `PanelManager.cs`, `ServerPanelHandler.cs`, `SettingsPanelHandler.cs`, `BackupsPanelHandler.cs`, `ExecutionLogger.cs` + `Functions/IcarusSaveBackups.cs`.
 
 ## Pièges déjà rencontrés (pour ne pas se refaire avoir)
 

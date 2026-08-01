@@ -37,6 +37,13 @@ namespace WindowsGSM.Functions
             public const string CPUPriority = "cpupriority";
             public const string CPUAffinity = "cpuaffinity";
             public const string AutoScroll = "autoscroll";
+
+            // Panels Discord persistants (Phase 4 suite)
+            public const string DiscordPanelChannel = "discordpanelchannel";
+            public const string DiscordBackupsChannel = "discordbackupschannel";
+            public const string DiscordSettingsChannel = "discordsettingschannel";
+            public const string DiscordLogsChannel = "discordlogschannel";
+            public const string DiscordSavesDirectory = "discordsavesdirectory";
         }
 
         public string ServerID;
@@ -68,6 +75,12 @@ namespace WindowsGSM.Functions
         public string CPUPriority;
         public string CPUAffinity;
         public bool AutoScroll;
+
+        public string DiscordPanelChannel;
+        public string DiscordBackupsChannel;
+        public string DiscordSettingsChannel;
+        public string DiscordLogsChannel;
+        public string DiscordSavesDirectory;
 
         public ServerConfig(string serverid)
         {
@@ -139,6 +152,11 @@ namespace WindowsGSM.Functions
                             case SettingName.CPUPriority: CPUPriority = keyvalue[1]; break;
                             case SettingName.CPUAffinity: CPUAffinity = keyvalue[1]; break;
                             case SettingName.AutoScroll: AutoScroll = keyvalue[1] == "1"; break;
+                            case SettingName.DiscordPanelChannel: DiscordPanelChannel = keyvalue[1]; break;
+                            case SettingName.DiscordBackupsChannel: DiscordBackupsChannel = keyvalue[1]; break;
+                            case SettingName.DiscordSettingsChannel: DiscordSettingsChannel = keyvalue[1]; break;
+                            case SettingName.DiscordLogsChannel: DiscordLogsChannel = keyvalue[1]; break;
+                            case SettingName.DiscordSavesDirectory: DiscordSavesDirectory = keyvalue[1]; break;
                         }
                     }
                 }
@@ -176,6 +194,12 @@ namespace WindowsGSM.Functions
             CPUPriority = "2";
             CPUAffinity = string.Concat(System.Linq.Enumerable.Repeat("1", Environment.ProcessorCount));
             AutoScroll = true;
+
+            DiscordPanelChannel = string.Empty;
+            DiscordBackupsChannel = string.Empty;
+            DiscordSettingsChannel = string.Empty;
+            DiscordLogsChannel = string.Empty;
+            DiscordSavesDirectory = string.Empty;
         }
 
         public bool CreateWindowsGSMConfig()
@@ -217,6 +241,12 @@ namespace WindowsGSM.Functions
                     textwriter.WriteLine(string.Empty);
                     textwriter.WriteLine($"{SettingName.EmbedConsole}=\"{(EmbedConsole ? "1" : "0")}\"");
                     textwriter.WriteLine($"{SettingName.AutoScroll}=\"{(AutoScroll ? "1" : "0")}\"");
+                    textwriter.WriteLine(string.Empty);
+                    textwriter.WriteLine($"{SettingName.DiscordPanelChannel}=\"{DiscordPanelChannel}\"");
+                    textwriter.WriteLine($"{SettingName.DiscordBackupsChannel}=\"{DiscordBackupsChannel}\"");
+                    textwriter.WriteLine($"{SettingName.DiscordSettingsChannel}=\"{DiscordSettingsChannel}\"");
+                    textwriter.WriteLine($"{SettingName.DiscordLogsChannel}=\"{DiscordLogsChannel}\"");
+                    textwriter.WriteLine($"{SettingName.DiscordSavesDirectory}=\"{DiscordSavesDirectory}\"");
                     textwriter.WriteLine(string.Empty);
                     textwriter.WriteLine($"{SettingName.AutoStartAlert}=\"1\"");
                     textwriter.WriteLine($"{SettingName.AutoRestartAlert}=\"1\"");
