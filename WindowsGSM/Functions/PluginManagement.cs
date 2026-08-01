@@ -1,5 +1,4 @@
 ﻿using System;
-using System.CodeDom.Compiler;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -8,6 +7,9 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Basic.Reference.Assemblies;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace WindowsGSM.Functions
 {
@@ -55,31 +57,39 @@ namespace WindowsGSM.Functions
                 FileName = Path.GetFileName(path)
             };
 
-            var options = new CompilerParameters();
-            options.ReferencedAssemblies.Add(Assembly.GetEntryAssembly().Location);
-            options.ReferencedAssemblies.Add("System.dll");
-            options.ReferencedAssemblies.Add("System.Core.dll");
-            options.ReferencedAssemblies.Add("System.Data.dll");
-            options.ReferencedAssemblies.Add(ServerPath.GetBin("Newtonsoft.Json.dll"));
-            options.GenerateInMemory = true;
+            var references = new List<MetadataReference>(Net80.References.All)
+            {
+                MetadataReference.CreateFromFile(Assembly.GetEntryAssembly().Location),
+                MetadataReference.CreateFromFile(typeof(Newtonsoft.Json.JsonConvert).Assembly.Location)
+            };
 
-            var c = new Microsoft.CodeDom.Providers.DotNetCompilerPlatform.CSharpCodeProvider();
-            var cr = shouldAwait ? await Task.Run(() => c.CompileAssemblyFromSource(options, File.ReadAllText(path))) : c.CompileAssemblyFromSource(options, File.ReadAllText(path));
-            if (cr.Errors.HasErrors)
+            var compilation = CSharpCompilation.Create(
+                $"WindowsGSM.Plugins.{Path.GetFileNameWithoutExtension(path)}",
+                new[] { CSharpSyntaxTree.ParseText(File.ReadAllText(path)) },
+                references,
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+            using var assemblyStream = new MemoryStream();
+            var emitResult = shouldAwait ? await Task.Run(() => compilation.Emit(assemblyStream)) : compilation.Emit(assemblyStream);
+            if (!emitResult.Success)
             {
                 var sb = new StringBuilder();
-                foreach (CompilerError err in cr.Errors)
+                foreach (var diagnostic in emitResult.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error))
                 {
-                    sb.Append($"{err.ErrorText}\nLine: {err.Line} - Column: {err.Column}\n\n");
+                    var lineSpan = diagnostic.Location.GetLineSpan();
+                    sb.Append($"{diagnostic.GetMessage()}\nLine: {lineSpan.StartLinePosition.Line + 1} - Column: {lineSpan.StartLinePosition.Character + 1}\n\n");
                 }
                 pluginMetadata.Error = sb.ToString();
                 Console.WriteLine(pluginMetadata.Error);
                 return pluginMetadata;
             }
 
+            assemblyStream.Seek(0, SeekOrigin.Begin);
+            var compiledAssembly = Assembly.Load(assemblyStream.ToArray());
+
             try
             {
-                pluginMetadata.Type = shouldAwait ? await Task.Run(() => cr.CompiledAssembly.GetType($"WindowsGSM.Plugins.{Path.GetFileNameWithoutExtension(path)}")) : cr.CompiledAssembly.GetType($"WindowsGSM.Plugins.{Path.GetFileNameWithoutExtension(path)}");
+                pluginMetadata.Type = compiledAssembly.GetType($"WindowsGSM.Plugins.{Path.GetFileNameWithoutExtension(path)}");
                 var plugin = GetPluginClass(pluginMetadata);
                 pluginMetadata.FullName = $"{plugin.FullName} [{pluginMetadata.FileName}]";
                 pluginMetadata.Plugin = plugin.Plugin;

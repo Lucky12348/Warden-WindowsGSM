@@ -18,8 +18,9 @@ using Newtonsoft.Json.Linq;
 using NCrontab;
 using System.Collections.Generic;
 using System.Collections;
-using LiveCharts;
-using LiveCharts.Wpf;
+using LiveChartsCore;
+using LiveChartsCore.SkiaSharpView;
+using System.Collections.ObjectModel;
 using System.Management;
 using System.Windows.Media.Imaging;
 using ControlzEx.Theming;
@@ -139,6 +140,10 @@ namespace WindowsGSM
 
         private readonly DiscordBot.Bot g_DiscordBot = new DiscordBot.Bot();
 
+        private readonly Axis _livechartPlayersAxisX = new Axis { Labels = Array.Empty<string>() };
+        private readonly Axis _livechartPlayersAxisY = new Axis { Name = "Players", MinLimit = 0, MaxLimit = 10 };
+        private readonly ObservableCollection<ISeries> _livechartPlayersSeries = new ObservableCollection<ISeries>();
+
         public MainWindow(bool showCrashHint)
         {
             //Add SplashScreen
@@ -148,6 +153,10 @@ namespace WindowsGSM
 
             InitializeComponent();
             Title = $"WindowsGSM {WGSM_VERSION}";
+
+            livechart_players.XAxes = new[] { _livechartPlayersAxisX };
+            livechart_players.YAxes = new[] { _livechartPlayersAxisY };
+            livechart_players.Series = _livechartPlayersSeries;
 
             //Close SplashScreen
             splashScreen.Close(new TimeSpan(0, 0, 1));
@@ -921,35 +930,37 @@ namespace WindowsGSM
             if (typePlayers.Count > 0)
             {
                 int maxValue = typePlayers.Select(s => s.Item2).Max() + 5;
-                livechart_players_axisY.MaxValue = (maxValue > 10) ? maxValue : 10;
+                _livechartPlayersAxisY.MaxLimit = (maxValue > 10) ? maxValue : 10;
             }
 
             // Update the column data if updated, if ServerType doesn't exist remove
-            for (int i = 0; i < livechart_players.Series.Count; i++)
+            for (int i = 0; i < _livechartPlayersSeries.Count; i++)
             {
-                if (typePlayers.Select(t => t.Item1).Contains(livechart_players.Series[i].Title))
+                var columnSeries = (ColumnSeries<int>)_livechartPlayersSeries[i];
+                if (typePlayers.Select(t => t.Item1).Contains(columnSeries.Name))
                 {
-                    int currentPlayers = typePlayers.Where(t => t.Item1 == livechart_players.Series[i].Title).Select(t => t.Item2).FirstOrDefault();
-                    if (((ChartValues<int>)livechart_players.Series[i].Values)[0] != currentPlayers)
+                    int currentPlayers = typePlayers.Where(t => t.Item1 == columnSeries.Name).Select(t => t.Item2).FirstOrDefault();
+                    var values = (ObservableCollection<int>)columnSeries.Values;
+                    if (values[0] != currentPlayers)
                     {
-                        livechart_players.Series[i].Values[0] = currentPlayers;
+                        values[0] = currentPlayers;
                     }
 
-                    typePlayers.Remove((livechart_players.Series[i].Title, currentPlayers));
+                    typePlayers.Remove((columnSeries.Name, currentPlayers));
                 }
                 else
                 {
-                    livechart_players.Series.RemoveAt(i--);
+                    _livechartPlayersSeries.RemoveAt(i--);
                 }
             }
 
             // Add ServerType Series if not exist
             foreach (var item in typePlayers)
             {
-                livechart_players.Series.Add(new ColumnSeries
+                _livechartPlayersSeries.Add(new ColumnSeries<int>
                 {
-                    Title = item.Item1,
-                    Values = new ChartValues<int> { item.Item2 }
+                    Name = item.Item1,
+                    Values = new ObservableCollection<int> { item.Item2 }
                 });
             }
         }
