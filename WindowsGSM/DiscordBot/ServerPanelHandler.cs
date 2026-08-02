@@ -52,6 +52,7 @@ namespace WindowsGSM.DiscordBot
 
             await pending.ModifyAsync(msg => msg.Content = result);
             await ExecutionLogger.Log(client, serverId, adminName, $"Panel serveur — {action}", result);
+            await PanelManager.RefreshServerPanelStatus(client, serverId);
         }
 
         private static async Task<string> HandleStart(string serverId, string adminId, string adminName)
