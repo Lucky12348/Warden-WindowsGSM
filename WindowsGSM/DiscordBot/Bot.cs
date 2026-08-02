@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -100,20 +99,6 @@ namespace WindowsGSM.DiscordBot
 		{
 			try
 			{
-				Stream stream = Application.GetResourceStream(new Uri($"pack://application:,,,/Images/WindowsGSM{(string.IsNullOrWhiteSpace(_donorType) ? string.Empty : $"-{_donorType}")}.png")).Stream;
-				await _client.CurrentUser.ModifyAsync(x =>
-				{
-					x.Username = "WindowsGSM";
-					x.Avatar = new Image(stream);
-				});
-			}
-			catch
-			{
-				// ignore
-			}
-
-			try
-			{
 				await PanelManager.SetupAllPanels(_client);
 			}
 			catch (Exception e)
@@ -124,6 +109,7 @@ namespace WindowsGSM.DiscordBot
 			List<Task> tasks = new List<Task>
 			{
 				StartDiscordPresenceUpdate(),
+				StartServerPanelStatusRefresh(),
 			};
 
 			_cancellationTokenSource = new CancellationTokenSource();
@@ -156,6 +142,24 @@ namespace WindowsGSM.DiscordBot
 				}
 
 				await Task.Delay(900000);
+			}
+		}
+
+		// Rafraîchit le statut affiché sur le panel Serveur de chaque serveur configuré, pour
+		// qu'il reste à jour en direct (crash, action lancée depuis l'app plutôt que Discord, etc.).
+		private async Task StartServerPanelStatusRefresh()
+		{
+			while (_client != null && _client.CurrentUser != null)
+			{
+				if (Application.Current != null)
+				{
+					foreach (string serverId in Application.Current.Dispatcher.Invoke(() => ((MainWindow)Application.Current.MainWindow).GetAllServerIds()))
+					{
+						await PanelManager.RefreshServerPanelStatus(_client, serverId);
+					}
+				}
+
+				await Task.Delay(10000);
 			}
 		}
 

@@ -160,6 +160,18 @@ namespace WindowsGSM.Functions
                         }
                     }
                 }
+
+                // Migration : Icarus était géré via le plugin externe WindowsGSM.Icarus, qui stockait
+                // "Icarus Dedicated Server [Icarus.cs]" (suffixe ajouté par PluginManagement). Depuis
+                // qu'Icarus est supporté nativement (GameServer/ICARUS.cs), on renomme silencieusement
+                // vers le nom natif — sinon GameServer.Data.Class.Get ne retrouve plus le bon serveur
+                // une fois le dossier plugins/Icarus.cs/ supprimé.
+                const string legacyIcarusPluginName = "Icarus Dedicated Server [Icarus.cs]";
+                if (ServerGame == legacyIcarusPluginName)
+                {
+                    ServerGame = WindowsGSM.GameServer.ICARUS.FullName;
+                    SetSetting(ServerID, SettingName.ServerGame, ServerGame);
+                }
             }
         }
 

@@ -180,6 +180,9 @@
   <data name="Heat Dedicated Server" xml:space="preserve">
     <value>Images/Games/heat.png</value>
   </data>
+  <data name="Icarus Dedicated Server" xml:space="preserve">
+    <value>Images/Games/icarus.png</value>
+  </data>
   <data name="Insurgency Dedicated Server" xml:space="preserve">
     <value>Images/Games/ins.png</value>
   </data>
